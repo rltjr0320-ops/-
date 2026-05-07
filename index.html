@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>가죽 사용 현황 대시보드</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  :root {
+    --bg: #f7f6f3;
+    --surface: #ffffff;
+    --border: #e4e2db;
+    --text-primary: #1a1916;
+    --text-secondary: #6b6860;
+    --text-muted: #a09e99;
+    --accent-blue: #3B82F6;
+    --accent-orange: #F97316;
+    --accent-green: #10B981;
+    --accent-purple: #A855F7;
+    --red: #dc2626;
+    --amber: #d97706;
+    --emerald: #059669;
+    --radius: 10px;
+    --shadow: 0 1px 3px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Pretendard', -apple-system, 'Apple SD Gothic Neo', sans-serif;
+    background: var(--bg);
+    color: var(--text-primary);
+    min-height: 100vh;
+  }
+  header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 0 2rem;
+    height: 56px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+  .logo { font-size: 15px; font-weight: 600; letter-spacing: -0.3px; color: var(--text-primary); }
+  .logo span { color: var(--accent-blue); }
+  .header-right { display: flex; align-items: center; gap: 12px; }
+  .last-updated { font-size: 12px; color: var(--text-muted); }
+  .refresh-btn {
+    display: flex; align-items: center; gap: 6px;
+    padding: 6px 14px; font-size: 13px; font-weight: 500;
+    background: var(--text-primary); color: #fff;
+    border: none; border-radius: 6px; cursor: pointer;
+    transition: opacity .15s;
+  }
+  .refresh-btn:hover { opacity: .82; }
+  .refresh-btn.loading { opacity: .6; pointer-events: none; }
+  .main { max-width: 1080px; margin: 0 auto; padding: 2rem 1.5rem; }
+
+  /* Config panel */
+  .config-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1.25rem 1.5rem;
+    margin-bottom: 1.5rem;
+    display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+  }
+  .config-label { font-size: 13px; font-weight: 500; color: var(--text-secondary); white-space: nowrap; }
+  .config-input {
+    flex: 1; min-width: 260px;
+    padding: 8px 12px; font-size: 13px;
+    border: 1px solid var(--border); border-radius: 6px;
+    background: var(--bg); color: var(--text-primary);
+    outline: none; transition: border-color .15s;
+  }
+  .config-input:focus { border-color: var(--accent-blue); }
+  .config-hint { font-size: 11px; color: var(--text-muted); }
+  .divider { width: 1px; height: 28px; background: var(--border); }
+
+  /* Status bar */
+  .status-bar {
+    display: flex; align-items: center; gap: 8px;
+    padding: .6rem 1rem; border-radius: 6px;
+    font-size: 13px; margin-bottom: 1.5rem;
+  }
+  .status-bar.loading { background: #eff6ff; color: #1d4ed8; }
+  .status-bar.success { background: #f0fdf4; color: #15803d; }
+  .status-bar.error   { background: #fef2f2; color: #b91c1c; }
+  .status-bar.idle    { display: none; }
+  .spinner {
+    width: 14px; height: 14px; border: 2px solid currentColor;
+    border-top-color: transparent; border-radius: 50%;
+    animation: spin .7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Dashboard title */
+  .dash-title { font-size: 22px; font-weight: 600; letter-spacing: -0.5px; margin-bottom: 4px; }
+  .dash-sub { font-size: 13px; color: var(--text-secondary); margin-bottom: 1.5rem; }
+
+  /* Metric cards */
+  .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 1.5rem; }
+  .metric {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1rem 1.25rem;
+    box-shadow: var(--shadow);
+  }
+  .metric-label { font-size: 11px; font-weight: 500; color: var(--text-muted); text-transform: uppercase; letter-spacing: .5px; margin-bottom: 6px; }
+  .metric-value { font-size: 24px; font-weight: 600; letter-spacing: -0.5px; }
+  .metric-sub { font-size: 12px; color: var(--text-secondary); margin-top: 3px; }
+
+  /* Chart card */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1.5rem;
+    margin-bottom: 1.25rem;
+    box-shadow: var(--shadow);
+  }
+  .card-title { font-size: 14px; font-weight: 600; color: var(--text-primary); margin-bottom: 1rem; }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-bottom: 1.25rem; }
+  .li { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary); }
+  .chart-wrap { position: relative; width: 100%; height: 320px; }
+
+  /* Tables */
+  .tables-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .table-wrap { overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius); }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th {
+    padding: 7px 10px; text-align: center;
+    font-size: 11px; font-weight: 600; letter-spacing: .3px;
+    color: var(--text-secondary);
+    background: var(--bg);
+    border-bottom: 1px solid var(--border);
+  }
+  th.date-col { text-align: left; }
+  td { padding: 6px 10px; border-bottom: 1px solid var(--border); text-align: center; font-variant-numeric: tabular-nums; }
+  td.date-cell { text-align: left; color: var(--text-secondary); font-size: 11px; }
+  td.null-cell { color: var(--text-muted); }
+  tr:last-child td { border-bottom: none; }
+  .avg-row td { background: #fafaf9; font-weight: 600; }
+
+  /* No data */
+  .no-data {
+    text-align: center; padding: 4rem 2rem;
+    color: var(--text-muted); font-size: 14px;
+  }
+  .no-data .icon { font-size: 40px; margin-bottom: 12px; }
+
+  @media (max-width: 640px) {
+    .tables-grid { grid-template-columns: 1fr; }
+    .metrics { grid-template-columns: repeat(2, 1fr); }
+    header { padding: 0 1rem; }
+    .main { padding: 1.25rem 1rem; }
+    .config-card { flex-direction: column; align-items: flex-start; }
+    .divider { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">가죽 <span>재단</span> 대시보드</div>
+  <div class="header-right">
+    <span class="last-updated" id="lastUpdated">—</span>
+    <button class="refresh-btn" id="refreshBtn" onclick="loadFromDrive()">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+      새로고침
+    </button>
+  </div>
+</header>
+
+<div class="main">
+
+  <!-- Config -->
+  <div class="config-card">
+    <span class="config-label">구글 드라이브 파일 ID</span>
+    <input class="config-input" id="fileIdInput" type="text"
+      placeholder="예: 1aBcDeFgHiJkLmNoPqRsTuVwXyZ"
+      oninput="saveConfig()" />
+    <span class="config-hint">드라이브 공유 링크에서 /d/ 다음 부분</span>
+    <div class="divider"></div>
+    <button class="refresh-btn" onclick="loadFromDrive()" style="background:#3B82F6">불러오기</button>
+  </div>
+
+  <!-- Status -->
+  <div class="status-bar idle" id="statusBar">
+    <div class="spinner" id="spinner" style="display:none"></div>
+    <span id="statusMsg"></span>
+  </div>
+
+  <!-- Dashboard content (hidden until data loaded) -->
+  <div id="dashContent" style="display:none">
+    <div class="dash-title" id="dashTitle">— 월 가죽 사용 현황</div>
+    <div class="dash-sub">재료비 기준 가죽 종류별 일별 로스율 추이 및 전체 누적 평균</div>
+
+    <div class="metrics" id="metricsArea"></div>
+
+    <div class="card">
+      <div class="card-title">로스율 추이</div>
+      <div class="legend">
+        <span class="li"><svg width="26" height="12"><line x1="0" y1="6" x2="26" y2="6" stroke="#3B82F6" stroke-width="2.5"/><circle cx="13" cy="6" r="3" fill="#3B82F6"/></svg>에센셜</span>
+        <span class="li"><svg width="26" height="12"><line x1="0" y1="6" x2="26" y2="6" stroke="#F97316" stroke-width="2.5"/><circle cx="13" cy="6" r="3" fill="#F97316"/></svg>드리밍헤비</span>
+        <span class="li"><svg width="26" height="12"><line x1="0" y1="6" x2="26" y2="6" stroke="#10B981" stroke-width="2.5"/><circle cx="13" cy="6" r="3" fill="#10B981"/></svg>르아테</span>
+        <span class="li"><svg width="26" height="12"><line x1="0" y1="6" x2="26" y2="6" stroke="#A855F7" stroke-width="2.5"/><circle cx="13" cy="6" r="3" fill="#A855F7"/></svg>하이엔드</span>
+        <span class="li"><svg width="26" height="12"><line x1="0" y1="6" x2="7" y2="6" stroke="#aaa" stroke-width="1.5" stroke-dasharray="4,3"/><line x1="11" y1="6" x2="18" y2="6" stroke="#aaa" stroke-width="1.5" stroke-dasharray="4,3"/><line x1="22" y1="6" x2="26" y2="6" stroke="#aaa" stroke-width="1.5" stroke-dasharray="4,3"/></svg><span style="color:#aaa">누적 평균</span></span>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="lossChart" role="img" aria-label="가죽 4종 일별 로스율 차트"></canvas>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">일별 로스율 상세</div>
+      <div class="tables-grid" id="tableArea"></div>
+    </div>
+  </div>
+
+  <!-- No data placeholder -->
+  <div class="no-data" id="placeholder">
+    <div class="icon">📊</div>
+    <div style="font-weight:500;margin-bottom:6px;color:#555">구글 드라이브 파일 ID를 입력하세요</div>
+    <div style="font-size:12px;line-height:1.8;color:#999">
+      드라이브에서 파일 우클릭 → 공유 → 링크 복사<br>
+      <code style="background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:11px">https://drive.google.com/file/d/<b>여기가 ID</b>/view</code>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const SERIES = [
+  { name:'에센셜',    color:'#3B82F6', row:17 },
+  { name:'드리밍헤비', color:'#F97316', row:18 },
+  { name:'르아테',    color:'#10B981', row:19 },
+  { name:'하이엔드',  color:'#A855F7', row:20 },
+];
+
+let chart = null;
+
+/* ── Config persistence ── */
+function saveConfig(){
+  const id = document.getElementById('fileIdInput').value.trim();
+  localStorage.setItem('gdrive_file_id', id);
+}
+function loadConfig(){
+  const id = localStorage.getItem('gdrive_file_id') || '';
+  document.getElementById('fileIdInput').value = id;
+  return id;
+}
+
+/* ── Status helpers ── */
+function setStatus(type, msg){
+  const bar = document.getElementById('statusBar');
+  bar.className = 'status-bar ' + type;
+  document.getElementById('statusMsg').textContent = msg;
+  document.getElementById('spinner').style.display = type === 'loading' ? 'block' : 'none';
+}
+
+/* ── Load from Google Drive ── */
+async function loadFromDrive(){
+  let id = document.getElementById('fileIdInput').value.trim();
+  // 전체 URL이 입력된 경우 ID만 추출
+  const match = id.match(/\/d\/([a-zA-Z0-9_-]{10,})/);
+  if(match) id = match[1];
+
+  if(!id){ setStatus('error','파일 ID를 입력해주세요.'); return; }
+
+  localStorage.setItem('gdrive_file_id', document.getElementById('fileIdInput').value.trim());
+
+  const btn = document.getElementById('refreshBtn');
+  btn.classList.add('loading');
+  setStatus('loading', '구글 드라이브에서 파일을 불러오는 중...');
+
+  // Google Drive direct download URL
+  const url = `https://drive.google.com/uc?export=download&id=${id}`;
+
+  try {
+    const res = await fetch(url);
+    if(!res.ok) throw new Error(`HTTP ${res.status}`);
+    const buf = await res.arrayBuffer();
+    const wb = XLSX.read(buf, { type:'array', cellDates:true });
+    processWorkbook(wb);
+    const now = new Date().toLocaleString('ko-KR',{hour:'2-digit',minute:'2-digit'});
+    document.getElementById('lastUpdated').textContent = `마지막 갱신 ${now}`;
+    setStatus('success', '데이터를 성공적으로 불러왔습니다.');
+    setTimeout(()=>setStatus('idle',''), 3000);
+  } catch(e) {
+    console.error(e);
+    setStatus('error', `불러오기 실패: ${e.message} — 파일이 "링크가 있는 모든 사용자" 공개로 설정되어 있는지 확인하세요.`);
+  } finally {
+    btn.classList.remove('loading');
+  }
+}
+
+/* ── Parse workbook ── */
+function processWorkbook(wb){
+  let month = '?';
+  if(wb.SheetNames.includes('작업일지')){
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets['작업일지'],{header:1,defval:null});
+    for(let i=2;i<Math.min(rows.length,15);i++){
+      const v=rows[i][0];
+      const d=v instanceof Date?v:(typeof v==='string'?new Date(v):null);
+      if(d&&!isNaN(d.getTime())){month=String(d.getMonth()+1);break;}
+    }
+  }
+
+  const sName = wb.SheetNames.find(n=>n==='재료비로스율'||n==='재료비 로스율');
+  if(!sName){ setStatus('error','재료비로스율 시트를 찾을 수 없습니다.'); return; }
+
+  const raw = XLSX.utils.sheet_to_json(wb.Sheets[sName],{header:1,defval:null,cellDates:true});
+  const labels=[], vals={에센셜:[],드리밍헤비:[],르아테:[],하이엔드:[]};
+  const hdr = raw[1];
+
+  for(let c=5;c<hdr.length;c++){
+    const v=hdr[c]; if(!v) continue;
+    const d=v instanceof Date?v:new Date(v);
+    if(isNaN(d.getTime())) continue;
+    const m=d.getMonth()+1, day=d.getDate();
+    labels.push(`${m}/${day}`);
+    SERIES.forEach(s=>{
+      const cell=raw[s.row]?.[c];
+      vals[s.name].push((cell&&parseFloat(cell)>0)?parseFloat(cell):null);
+    });
+  }
+
+  if(!labels.length){ setStatus('error','날짜 데이터를 찾을 수 없습니다.'); return; }
+
+  document.getElementById('placeholder').style.display='none';
+  document.getElementById('dashContent').style.display='block';
+  document.getElementById('dashTitle').textContent=`${month}월 가죽 사용 현황`;
+
+  renderMetrics(vals, month);
+  renderChart(labels, vals);
+  renderTables(labels, vals);
+}
+
+/* ── Metrics ── */
+function renderMetrics(vals, month){
+  function avg(arr){ const v=arr.filter(x=>x!==null&&x>0); return v.length?v.reduce((a,b)=>a+b,0)/v.length:null; }
+  function fmt(v){ return v!==null?`${(v*100).toFixed(1)}%`:'—'; }
+  function color(v){ if(v===null)return'#aaa'; const p=v*100; return p>=40?'#dc2626':p>=30?'#d97706':'#059669'; }
+
+  const items = SERIES.map(s=>({name:s.name,col:s.color,val:avg(vals[s.name])}));
+  document.getElementById('metricsArea').innerHTML = items.map(m=>`
+    <div class="metric">
+      <div class="metric-label" style="color:${m.col}">${m.name}</div>
+      <div class="metric-value" style="color:${color(m.val)}">${fmt(m.val)}</div>
+      <div class="metric-sub">월 평균 로스율</div>
+    </div>
+  `).join('');
+}
+
+/* ── Chart ── */
+function renderChart(labels, vals){
+  if(chart) chart.destroy();
+  function avg(arr){ const v=arr.filter(x=>x!==null&&x>0); return v.length?v.reduce((a,b)=>a+b,0)/v.length:null; }
+  const datasets=[];
+  SERIES.forEach(s=>{
+    const raw=vals[s.name].map(v=>v!==null?+(v*100).toFixed(2):null);
+    const a=avg(vals[s.name]);
+    const avgLine=a!==null?labels.map(()=>+(a*100).toFixed(2)):[];
+    datasets.push({
+      label:s.name, data:raw,
+      borderColor:s.color, backgroundColor:s.color+'18',
+      borderWidth:2.5,
+      pointRadius:raw.map(v=>v!==null?4:0),
+      pointHoverRadius:6,
+      pointBackgroundColor:s.color, pointBorderColor:'#fff', pointBorderWidth:1.5,
+      tension:0.35, spanGaps:false, fill:false, order:2,
+    });
+    datasets.push({
+      label:s.name+'_avg', data:avgLine,
+      borderColor:s.color, borderWidth:1.5, borderDash:[5,4],
+      pointRadius:0, tension:0, spanGaps:true, fill:false, order:1,
+    });
+  });
+
+  chart=new Chart(document.getElementById('lossChart').getContext('2d'),{
+    type:'line',
+    data:{labels,datasets},
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      interaction:{mode:'index',intersect:false},
+      plugins:{
+        legend:{display:false},
+        tooltip:{
+          filter:item=>!item.dataset.label.includes('_avg'),
+          callbacks:{
+            title:items=>`날짜: ${items[0].label}`,
+            label:c=>c.parsed.y!==null?`${c.dataset.label}: ${c.parsed.y.toFixed(1)}%`:null,
+            labelColor:c=>({borderColor:c.dataset.borderColor,backgroundColor:c.dataset.borderColor,borderRadius:2}),
+          }
+        }
+      },
+      scales:{
+        y:{
+          min:10,max:50,
+          ticks:{callback:v=>v+'%',font:{size:11},stepSize:5},
+          grid:{color:'rgba(0,0,0,0.05)'},
+          title:{display:true,text:'로스율 (%)',font:{size:11},color:'#aaa'}
+        },
+        x:{
+          ticks:{font:{size:10},maxRotation:45,autoSkip:false},
+          grid:{display:false},
+        }
+      }
+    }
+  });
+}
+
+/* ── Tables ── */
+function renderTables(labels, vals){
+  const n=labels.length, half=Math.ceil(n/2);
+  function avg(arr){ const v=arr.filter(x=>x!==null&&x>0); return v.length?v.reduce((a,b)=>a+b,0)/v.length:null; }
+  function cell(v){
+    if(v===null||v===undefined||v<=0) return `<td class="null-cell">—</td>`;
+    const p=(v*100).toFixed(1);
+    const c=v*100>=40?'#dc2626':v*100>=30?'#d97706':'#059669';
+    return `<td style="color:${c}">${p}%</td>`;
+  }
+  function makeTable(from,to){
+    const thead=`<thead><tr><th class="date-col">날짜</th>${SERIES.map(s=>`<th style="color:${s.color}">${s.name}</th>`).join('')}</tr></thead>`;
+    let body='';
+    for(let i=from;i<to;i++){
+      body+=`<tr><td class="date-cell">${labels[i]}</td>${SERIES.map(s=>cell(vals[s.name][i])).join('')}</tr>`;
+    }
+    body+=`<tr class="avg-row"><td class="date-cell">평균</td>${SERIES.map(s=>cell(avg(vals[s.name]))).join('')}</tr>`;
+    return `<div class="table-wrap"><table>${thead}<tbody>${body}</tbody></table></div>`;
+  }
+  document.getElementById('tableArea').innerHTML=makeTable(0,half)+makeTable(half,n);
+}
+
+/* ── Init ── */
+const savedId = loadConfig();
+if(savedId) loadFromDrive();
+</script>
+</body>
+</html>
